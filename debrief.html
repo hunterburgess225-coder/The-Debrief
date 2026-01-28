@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Intel Debrief | The Bunker</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* DEBRIEF SPECIFIC TACTICAL STYLES */
+        .debrief-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 40px;
+            margin-top: 20px;
+        }
+
+        .intel-nav {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+
+        .nav-arrow {
+            text-decoration: none;
+            color: var(--nv-green);
+            border: 1px solid var(--nv-green);
+            padding: 5px 15px;
+            font-size: 0.7rem;
+            background: rgba(34, 255, 85, 0.05);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .nav-arrow:hover {
+            background: var(--nv-green);
+            color: #000;
+            box-shadow: 0 0 10px var(--nv-green);
+        }
+
+        .nav-arrow.disabled {
+            opacity: 0.2;
+            pointer-events: none;
+            filter: grayscale(1);
+        }
+
+        .intel-header h1 { font-size: 3rem; margin: 0; color: var(--nv-green); }
+        .tag-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 15px 0; }
+        .tag { 
+            background: rgba(34, 255, 85, 0.1); 
+            border: 1px solid var(--nv-green); 
+            padding: 4px 10px; 
+            font-size: 0.7rem; 
+            text-transform: uppercase;
+        }
+
+        .hud-display {
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            background: rgba(34, 255, 85, 0.02);
+            border: 1px solid var(--nv-green);
+            padding: 30px;
+            grid-column: span 2;
+        }
+
+        .stats-container { width: 50%; }
+        .stat-row { margin-bottom: 15px; }
+        
+        .stat-label { 
+            font-size: 0.7rem; 
+            display: flex; 
+            justify-content: space-between; 
+            margin-bottom: 5px; 
+            letter-spacing: 1px;
+        }
+        .stat-value-wrap { display: flex; gap: 2px; }
+
+        .bar-bg { background: rgba(34, 255, 85, 0.1); height: 8px; width: 100%; position: relative; }
+        .bar-fill { 
+            background: var(--nv-green); 
+            height: 100%; 
+            width: 0%; 
+            transition: width 1.5s ease-out; 
+            box-shadow: 0 0 10px var(--nv-glow);
+        }
+
+        .analysis-box {
+            border: 1px solid var(--nv-green);
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            position: relative;
+        }
+        .analysis-box::before { content: "COMMENCING ANALYSIS..."; display: block; font-size: 0.6rem; margin-bottom: 10px; opacity: 0.6; }
+
+        .circle-svg { width: 150px; height: 150px; transform: rotate(-90deg); }
+        .circle-bg { fill: none; stroke: rgba(34, 255, 85, 0.1); stroke-width: 10; }
+        .circle-progress { 
+            fill: none; stroke: var(--nv-green); stroke-width: 10; 
+            stroke-dasharray: 440; stroke-dashoffset: 440;
+            transition: stroke-dashoffset 2s ease-in-out;
+            filter: drop-shadow(0 0 5px var(--nv-green));
+        }
+        .circle-text {
+            position: absolute; font-size: 2rem; font-weight: bold;
+            transform: translate(-50%, -50%); top: 50%; left: 50%;
+        }
+
+        @media (max-width: 768px) {
+            .debrief-container { grid-template-columns: 1fr; }
+            .hud-display { flex-direction: column; grid-column: span 1; }
+            .stats-container { width: 100%; margin-top: 30px; }
+            .intel-header h1 { font-size: 2rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="terminal-overlay"></div>
+    <div class="container">
+        
+        <div class="intel-nav">
+            <a href="index.html" class="nav-arrow"><< ARMORY</a>
+            <div style="display:flex; gap:10px;">
+                <a id="prevBtn" href="#" class="nav-arrow">PREV INTEL</a>
+                <a id="nextBtn" href="#" class="nav-arrow">NEXT INTEL</a>
+            </div>
+        </div>
+
+        <div class="intel-header">
+            <h1 id="title">-- INITIALIZING --</h1>
+            <div class="tag-row" id="tags"></div>
+        </div>
+
+        <div class="debrief-container">
+            <div class="hud-display">
+                <div style="position:relative;">
+                    <svg class="circle-svg">
+                        <circle class="circle-bg" cx="75" cy="75" r="70"></circle>
+                        <circle id="scoreCircle" class="circle-progress" cx="75" cy="75" r="70"></circle>
+                    </svg>
+                    <div id="scoreText" class="circle-text">0.0</div>
+                </div>
+
+                <div class="stats-container" id="stats-bars"></div>
+            </div>
+
+            <div class="analysis-box">
+                <p id="analysis-text">Accessing satellite data...</p>
+            </div>
+
+            <div class="analysis-box">
+                <h3>PERSONNEL MANIFEST</h3>
+                <ul id="actor-list"></ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. ANIMATION ENGINE
+        function animateValue(id, start, end, duration, decimals = 1) {
+            const obj = document.getElementById(id);
+            if (!obj) return;
+            let startTime = null;
+            function step(timestamp) {
+                if (!startTime) startTime = timestamp;
+                const progress = Math.min((timestamp - startTime) / duration, 1);
+                const currentValue = progress * (parseFloat(end) - start) + start;
+                obj.innerText = decimals === 1 ? currentValue.toFixed(1) : Math.floor(currentValue);
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                } else {
+                    obj.innerText = decimals === 1 ? parseFloat(end).toFixed(1) : end;
+                }
+            }
+            window.requestAnimationFrame(step);
+        }
+
+        // 2. DATA INITIALIZATION
+        async function initDebrief() {
+            const googleSheetURL = 'https://script.google.com/macros/s/AKfycbwe0gvxdSuDHnvcNkF-Xsz1Um2pjGwqdH2iOGeWqJ3W28KZcJndGYJlg3S4NuyxOd6P/exec';
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            const movieId = urlParams.get('id');
+
+            console.log("Hailing HQ for Movie ID:", movieId);
+
+            try {
+                const res = await fetch(googleSheetURL, { redirect: "follow" });
+                
+                if (!res.ok) throw new Error('Network response was not ok');
+                
+                const data = await res.json();
+                
+                const currentIndex = data.findIndex(m => String(m.id) === String(movieId));
+                const movie = data[currentIndex];
+
+                if (!movie) {
+                    document.getElementById('title').innerText = "DATA NOT FOUND";
+                    return;
+                }
+
+                // NAVIGATION LOGIC
+                const prevBtn = document.getElementById('prevBtn');
+                const nextBtn = document.getElementById('nextBtn');
+                if (currentIndex > 0) prevBtn.href = `debrief.html?id=${data[currentIndex - 1].id}`;
+                else prevBtn.classList.add('disabled');
+                
+                if (currentIndex < data.length - 1) nextBtn.href = `debrief.html?id=${data[currentIndex + 1].id}`;
+                else nextBtn.classList.add('disabled');
+
+                // POPULATE CORE DATA
+                document.getElementById('title').innerText = (movie.title || "Unknown").toUpperCase();
+                document.getElementById('analysis-text').innerText = movie.analysis || "No analysis available.";
+                
+                // PERSONNEL LIST
+                let actors = Array.isArray(movie.actors) ? movie.actors : (movie.actors ? movie.actors.split(',') : []);
+                document.getElementById('actor-list').innerHTML = actors.length 
+                    ? actors.map(a => `<li>${a.trim()}</li>`).join('')
+                    : "<li>No Personnel Recorded</li>";
+                
+                // TAGS
+                const tags = [movie.year, movie.era, movie.director, movie.main_genre, movie.combat_status];
+                document.getElementById('tags').innerHTML = tags.filter(t => t).map(t => `<span class="tag">${t}</span>`).join('');
+
+                // CIRCULAR SCORE ANIMATION
+                const movieScore = parseFloat(movie.score) || 0;
+                const offset = 440 - (440 * movieScore) / 10;
+                setTimeout(() => {
+                    const circle = document.getElementById('scoreCircle');
+                    if(circle) circle.style.strokeDashoffset = offset;
+                    animateValue("scoreText", 0, movieScore, 2000, 1);
+                }, 500);
+
+                // STATS BARS GENERATION
+                const labels = {
+                    accuracy: "ACCURACY",
+                    rewatch: "RE-WATCHABILITY",
+                    cinematics: "CINEMATICS & ACTING",
+                    story: "STORY DEPTH",
+                    authenticity: "AUTHENTICITY"
+                };
+
+                const statsContainer = document.getElementById('stats-bars');
+                const keysToRender = ['accuracy', 'rewatch', 'cinematics', 'story', 'authenticity'];
+                const movieStats = movie.stats || movie;
+
+                statsContainer.innerHTML = keysToRender.map(key => `
+                    <div class="stat-row">
+                        <div class="stat-label">
+                            <span>${labels[key]}</span>
+                            <span class="stat-value-wrap"><span id="val-${key}">0</span>%</span>
+                        </div>
+                        <div class="bar-bg"><div class="bar-fill" id="bar-${key}"></div></div>
+                    </div>
+                `).join('');
+
+                // BARS ANIMATION
+                setTimeout(() => {
+                    keysToRender.forEach(key => {
+                        const bar = document.getElementById(`bar-${key}`);
+                        const val = parseFloat(movieStats[key]) || 0;
+                        if (bar) {
+                            bar.style.width = val + '%';
+                            animateValue(`val-${key}`, 0, val, 1500, 0);
+                        }
+                    });
+                }, 800);
+
+            } catch (err) {
+                console.error("TACTICAL ERROR:", err);
+                document.getElementById('title').innerText = "CONNECTION INTERRUPTED";
+            }
+        }
+
+        // START
+        initDebrief();
+    </script>
+</body>
+</html>

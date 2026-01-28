@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>THE DEBRIEF | Tactical Intel Repository</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* TACTICAL SELECT STYLES */
+        .tactical-select {
+            background: rgba(0, 0, 0, 0.8);
+            color: var(--nv-green);
+            border: 1px solid var(--nv-green);
+            padding: 8px 12px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.75rem;
+            outline: none;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0 5px rgba(34, 255, 85, 0.2);
+            transition: all 0.3s ease;
+        }
+
+        .tactical-select:hover {
+            box-shadow: 0 0 10px var(--nv-green);
+        }
+
+        .tactical-select option {
+            background: #050505;
+            color: var(--nv-green);
+        }
+
+        .control-row {
+            margin: 20px 0 10px 0;
+            display: flex;
+            justify-content: flex-start; 
+        }
+
+        .search-wrap {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .tactical-header {
+            margin-bottom: 10px;
+        }
+
+        /* Ensure the SOP link looks exactly like the buttons */
+        .nav-link {
+            text-decoration: none;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="terminal-overlay"></div>
+
+    <div class="container">
+        <header class="tactical-header">
+            <div class="header-top">
+                <div class="status-group">
+                    <span class="blink-dot"></span>
+                    <span class="status-text">SYSTEM: SECURE (CLOUD LINK)</span>
+                </div>
+                <div class="clearance-level">ACCESS LEVEL: 04</div>
+            </div>
+
+            <h1 class="glitch-title">THE DEBRIEF</h1>
+
+            <nav class="tactical-nav">
+                <button id="btn-all" class="nav-btn active" onclick="filterNode('all')">THE ARMORY</button>
+                <button id="btn-fav" class="nav-btn" onclick="filterNode('favorites')">HIGH VALUE TARGETS</button>
+                <a href="sop.html" class="nav-btn nav-link">SOP</a>
+            </nav>
+
+            <div class="search-wrap">
+                <input type="text" id="movieSearch" placeholder="[ ENTER SEARCH PARAMETERS... ]">
+                <button id="searchBtn" class="tactical-search-btn">EXECUTE</button>
+            </div>
+        </header>
+
+        <div class="control-row">
+            <select id="sortSelect" class="tactical-select">
+                <option value="default">SORT: DEFAULT</option>
+                <option value="score">SORT: HIGHEST SCORE</option>
+                <option value="year">SORT: NEWEST</option>
+                <option value="title">SORT: A-Z</option>
+            </select>
+        </div>
+
+        <div id="loadingHud" class="loading-container">
+    <div class="spinner"></div>
+    <div class="loading-text">ESTABLISHING SATELLITE LINK...</div>
+    <div class="loading-subtext">DECRYPTING ARCHIVAL DATA</div>
+</div>
+
+<main id="movieGrid" class="movie-grid"></main>
+
+        <footer class="tactical-footer">
+            <div class="footer-line"></div>
+            <div class="footer-content">
+                <span class="system-id">BUNKER_OS v2.4.0</span>
+                <span class="status-online">SATELLITE LINK: ACTIVE</span>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        let movieData = []; 
+
+        // --- SATELLITE LINK ESTABLISHED ---
+        async function loadBunkerData() {
+    const googleSheetURL = 'https://script.google.com/macros/s/AKfycbwhSUVZ9INyyi36EdQEBhPYxEKGjO2PFMYKSMrCDkfEaTODXP145EYjABcEHchtKG53/exec';
+    const loadingHud = document.getElementById('loadingHud');
+
+    try {
+        const response = await fetch(googleSheetURL, { redirect: "follow" });
+        movieData = await response.json();
+        
+        // HIDE THE LOADING HUD ONCE DATA IS RECEIVED
+        if (loadingHud) loadingHud.style.display = 'none';
+        
+        console.log("Intelligence Received:", movieData);
+        renderGrid(movieData); 
+    } catch (err) {
+        console.error("CRITICAL ERROR: SATELLITE LINK DOWN", err);
+        if (loadingHud) loadingHud.style.display = 'none';
+        document.getElementById('movieGrid').innerHTML = `<p style="color:red">ERROR: FAILED TO ESTABLISH CONNECTION TO HQ.</p>`;
+    }
+        }
+
+        function renderGrid(data) {
+            const grid = document.getElementById('movieGrid');
+            grid.innerHTML = ''; 
+
+            data.forEach(movie => {
+                const card = document.createElement('a');
+                card.href = `debrief.html?id=${movie.id}`;
+                card.className = 'movie-card';
+                
+                card.innerHTML = `
+                    <div class="poster-wrap">
+                        <img src="${movie.poster}" alt="${movie.title}" onerror="this.src='https://via.placeholder.com/500x750?text=CLASSIFIED'">
+                        <div class="scanline-overlay"></div>
+                    </div>
+                    <div class="movie-info">
+                        <div class="movie-title">${movie.title.toUpperCase()}</div>
+                        <div class="movie-meta">
+                            <span>${movie.era}</span> | <span>SCORE: ${movie.score}</span>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function executeSearch() {
+            const term = document.getElementById('movieSearch').value.toLowerCase();
+            const filtered = movieData.filter(m => 
+                (m.title && m.title.toString().toLowerCase().includes(term)) || 
+                (m.director && m.director.toString().toLowerCase().includes(term)) ||
+                (m.era && m.era.toString().toLowerCase().includes(term))
+            );
+            renderGrid(filtered);
+        }
+
+        document.getElementById('sortSelect').addEventListener('change', (e) => {
+            let sortedData = [...movieData]; 
+            const val = e.target.value;
+
+            if (val === 'score') {
+                sortedData.sort((a, b) => b.score - a.score);
+            } else if (val === 'year') {
+                sortedData.sort((a, b) => b.year - a.year);
+            } else if (val === 'title') {
+                sortedData.sort((a, b) => a.title.localeCompare(b.title));
+            }
+
+            renderGrid(sortedData);
+        });
+
+        document.getElementById('searchBtn').addEventListener('click', executeSearch);
+        document.getElementById('movieSearch').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') executeSearch();
+        });
+
+        function filterNode(type) {
+            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+            
+            if (type === 'all') {
+                document.getElementById('btn-all').classList.add('active');
+                renderGrid(movieData);
+            }
+            if (type === 'favorites') {
+                document.getElementById('btn-fav').classList.add('active');
+                renderGrid(movieData.filter(m => m.favorite === true || m.favorite === "TRUE"));
+            }
+            // SOP link is handled by the <a> tag now, no JS required for navigation
+        }
+
+        loadBunkerData();
+    </script>
+</body>
+</html>
